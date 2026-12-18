@@ -1,6 +1,6 @@
 // Overlay.tsx - Handles overlay components and UI
 
-import { findModuleChild, GamepadButton } from "@decky/ui";
+import { GamepadButton } from "@decky/ui";
 import type { GamepadEvent } from "@decky/ui";
 
 
@@ -14,38 +14,14 @@ import type { FontStyleOption } from "./fonts";
 import { LearnOverlay } from "./learn/LearnOverlay";
 import type { LearnControls } from "./learn/LearnOverlay";
 import { DEFAULT_LEARN_WORD_LAYOUT } from "./learn/wordLayout";
+import { DEFAULT_STUDY_REGION_ORDER, type StudyRegionOrder } from "./learn/studyRegionOrder";
 import type { LearnWordLayout } from "./learn/wordLayout";
 import { findSubtitle, matchesSubtitle, PhraseSubtitle } from "./phrases/PhraseSubtitle";
 import type { PhraseExtraction, PhraseView } from "./phrases/phraseSegments";
 import type { TextRegion } from "./TextRecognizer";
+import { CompositionRequest as UICompositionRequest, UIComposition } from "./uiComposition";
 
 export type HorizontalTextAlignment = 'left' | 'right' | 'center' | 'justify';
-
-// UI Composition for overlay
-enum UIComposition {
-    Hidden = 0,
-    Notification = 1,
-    Overlay = 2,
-    Opaque = 3,
-    OverlayKeyboard = 4,
-}
-
-const useUIComposition: ((composition: UIComposition) => void) | undefined = findModuleChild(
-    (m) => {
-        if (typeof m !== "object") return undefined;
-        for (let prop in m) {
-            if (
-                typeof m[prop] === "function" &&
-                m[prop].toString().includes("AddMinimumCompositionStateRequest") &&
-                m[prop].toString().includes("ChangeMinimumCompositionStateRequest") &&
-                m[prop].toString().includes("RemoveMinimumCompositionStateRequest") &&
-                !m[prop].toString().includes("m_mapCompositionStateRequests")
-            ) {
-                return m[prop];
-            }
-        }
-    }
-);
 
 // Steam marks the game overlay active in Opaque mode, handing input to Steam UI.
 // Unmounting releases this request and lets Steam restore its normal input routing.
@@ -67,13 +43,13 @@ const CompositionRequest: VFC<{ overlay: RefObject<HTMLDivElement> }> = ({ overl
             for (const type of eventTypes) ownerWindow.removeEventListener(type, preventSteamCancel, true);
         };
     }, [overlay]);
-    useUIComposition?.(UIComposition.Opaque);
-    return null;
+    return <UICompositionRequest level={UIComposition.Opaque} />;
 };
 
 interface LearnView {
     targetLanguage: string;
     wordLayout: LearnWordLayout;
+    regionOrder: StudyRegionOrder;
 }
 
 // Enhanced ImageState to handle translated text regions
@@ -84,6 +60,7 @@ export class ImageState {
     private learnView: LearnView | null = null;
     private phraseView: PhraseView | null = null;
     private learnWordLayout = DEFAULT_LEARN_WORD_LAYOUT;
+    private studyRegionOrder = DEFAULT_STUDY_REGION_ORDER;
     private loading = false;
     private processingStep = ""; // Added to track current processing step
     private processingDetail = "";
@@ -239,7 +216,7 @@ export class ImageState {
 
         // Set the translated regions
         this.translatedRegions = regions;
-        this.learnView = learnView && { ...learnView, wordLayout: this.learnWordLayout };
+        this.learnView = learnView && { ...learnView, wordLayout: this.learnWordLayout, regionOrder: this.studyRegionOrder };
 
         // Ensure the overlay is visible
         this.visible = true;
@@ -313,6 +290,14 @@ export class ImageState {
         this.learnWordLayout = layout;
         if (this.learnView && this.learnView.wordLayout !== layout) {
             this.learnView = { ...this.learnView, wordLayout: layout };
+            this.notifyListeners();
+        }
+    }
+
+    setStudyRegionOrder(order: StudyRegionOrder): void {
+        this.studyRegionOrder = order;
+        if (this.learnView && this.learnView.regionOrder !== order) {
+            this.learnView = { ...this.learnView, regionOrder: order };
             this.notifyListeners();
         }
     }
@@ -615,9 +600,10 @@ export const TranslatedTextOverlay: VFC<{
 
                     {visible && learnView && imageData === loadedImageData && regions.length > 0 && (() => {
                         const { widthFactor, heightFactor } = getScalingFactor();
-                        return <LearnOverlay {...learnControls} regions={regions}
+                        return <LearnOverlay key={learnView.regionOrder} {...learnControls} regions={regions}
                             targetLanguage={learnView.targetLanguage}
                             wordLayout={learnView.wordLayout}
+                            regionOrder={learnView.regionOrder}
                             phraseView={phraseView}
                             widthFactor={widthFactor} heightFactor={heightFactor}
                             imageHeight={imageDimensions.height}

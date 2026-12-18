@@ -5,6 +5,7 @@ import type { TextRegion } from "../TextRecognizer";
 import { reflowStudyText, segmentText } from "./segmentText";
 import type { StudySegment } from "./segmentText";
 import { findInitialStudyRegion } from "./subtitlePriority";
+import { sortStudyRegions, type StudyRegionOrder } from "./studyRegionOrder";
 import { useStudyTranslation } from "./useStudyTranslation";
 import { translateStudyTexts } from "./studyTranslationCache";
 import { StudyWordPopover } from "./StudyWordPopover";
@@ -23,12 +24,13 @@ interface LearnOverlayProps extends LearnControls {
     regions: TextRegion[];
     targetLanguage: string;
     wordLayout: LearnWordLayout;
+    regionOrder: StudyRegionOrder;
+    captureHeight: number;
     phraseView: PhraseView | null;
     widthFactor: number;
     heightFactor: number;
     imageHeight: number;
     captureWidth: number;
-    captureHeight: number;
 }
 
 function findSelectedPartIndex(parts: readonly StudySegment[], start: number): number {
@@ -36,11 +38,13 @@ function findSelectedPartIndex(parts: readonly StudySegment[], start: number): n
 }
 
 export function LearnOverlay({
-    regions, targetLanguage, wordLayout, phraseView, widthFactor, heightFactor, imageHeight, captureWidth, captureHeight,
+    regions: recognizedRegions, targetLanguage, wordLayout, regionOrder, phraseView, widthFactor, heightFactor, imageHeight, captureWidth, captureHeight,
     dismiss, subscribeToStudyButtons, translateRegions,
 }: LearnOverlayProps) {
+    const regions = useMemo(() => regionOrder === "longest"
+        ? sortStudyRegions(recognizedRegions) : recognizedRegions, [recognizedRegions, regionOrder]);
     const [selection, setSelection] = useState(() => ({
-        region: findInitialStudyRegion(regions, captureWidth, captureHeight),
+        region: regionOrder === "subtitles" ? findInitialStudyRegion(regions, captureWidth, captureHeight) : 0,
         partStart: 0,
         words: true,
     }));

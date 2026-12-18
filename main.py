@@ -1295,6 +1295,9 @@ class Plugin:
                 return saved
             elif key in ("learn_mode", "shortcut_enabled"):
                 value = bool(value)
+            elif key == "study_region_order":
+                if value not in ("longest", "subtitles"):
+                    return False
             elif key == "learn_word_layout":
                 if value not in ("row", "popover", "interlinear"):
                     return False
@@ -1516,6 +1519,7 @@ class Plugin:
                 "enabled": self._settings.get_setting("enabled", True),
                 "learn_mode": self._settings.get_setting("learn_mode", False),
                 "phrase_highlighting": self._settings.get_setting("phrase_highlighting", False),
+                "study_region_order": self._settings.get_setting("study_region_order", "longest"),
                 "learn_word_layout": self._settings.get_setting("learn_word_layout", "interlinear"),
                 "shortcut_enabled": self._settings.get_setting("shortcut_enabled", False),
                 "use_free_providers": self._use_free_providers,

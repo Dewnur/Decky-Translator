@@ -21,8 +21,9 @@ Optional offline OCR and translation models are downloaded in the **Translation*
    original, a tooltip above the selected word, or a translation under every word (the default).
    Select **Study This Screen**. English is used for this capture. Choose Chrome Screen AI, RapidOCR,
    OCR.space, or Google Cloud Vision for Learn Mode.
-3. Learn Mode starts with a likely subtitle in the lower part of the screenshot, or the first
-   recognized block if there is no text in that area. Use **L1/R1** to switch blocks. Move between
+3. In **Text block order**, choose **Longest text first** (the default) to open the longest
+   block and browse by descending length with **L1/R1**. **Subtitles first** opens the likely subtitle
+   block and keeps screen reading order for browsing. Move between
    words or phrases with the **D-pad** or the Steam Deck's **left stick**. Left and right follow
    reading order, and up and down move to the nearest word on the adjacent row. Hold a direction
    to keep moving.

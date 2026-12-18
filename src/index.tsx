@@ -27,6 +27,7 @@ import { GameTranslatorLogic } from "./Translator";
 import { cleanupAllFontDOM } from "./fonts";
 import { ProgressInfo } from "./Input";
 import { ActivationIndicator } from "./ActivationIndicator";
+import { hasUICompositionHook } from "./uiComposition";
 import { SettingsProvider, useSettings } from "./SettingsContext";
 import { logger } from "./Logger";
 
@@ -319,6 +320,13 @@ const ActivationIndicatorWithSettings: VFC<{ logic: GameTranslatorLogic }> = ({ 
 
 // Export the plugin
 export default definePlugin(() => {
+    // Resolve Steam composition hook before global overlays mount (ESModule Steam / Decky 4).
+    if (!hasUICompositionHook()) {
+        console.error(
+            "[Decky Language Tutor] useUIComposition not found — overlay will not appear over games",
+        );
+    }
+
     // Create image state to manage the overlay
     const imageState = new ImageState();
 

@@ -94,3 +94,15 @@ test("keeps centered subtitles visible above or below the panel", () => {
     assert.equal(topPlacement.side, "bottom");
     assert.ok(500 - STUDY_PANEL_MARGIN - topPlacement.maxHeight > top.bottom);
 });
+
+test("orders study blocks by text length and keeps reading order for ties", async () => {
+    const { sortStudyRegions, parseStudyRegionOrder } = await import(compile("../src/learn/studyRegionOrder.ts"));
+    assert.equal(parseStudyRegionOrder(undefined), "longest");
+    assert.equal(parseStudyRegionOrder("subtitles"), "subtitles");
+    const firstLabel = { ...subtitle, text: "  Play " };
+    const secondLabel = { ...subtitle, text: "Back" };
+    const paragraph = { ...subtitle, text: "A longer paragraph" };
+    const blocks = [firstLabel, subtitle, paragraph, secondLabel];
+    assert.deepEqual(sortStudyRegions(blocks), [paragraph, subtitle, firstLabel, secondLabel]);
+    assert.deepEqual(blocks, [firstLabel, subtitle, paragraph, secondLabel]);
+});

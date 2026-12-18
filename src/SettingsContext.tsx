@@ -5,6 +5,7 @@ import { GameTranslatorLogic } from './Translator';
 import { InputMode } from './Input';
 import { logger } from './Logger';
 import { DEFAULT_LEARN_WORD_LAYOUT, parseLearnWordLayout } from './learn/wordLayout';
+import { DEFAULT_STUDY_REGION_ORDER, parseStudyRegionOrder, type StudyRegionOrder } from './learn/studyRegionOrder';
 import type { LearnWordLayout } from './learn/wordLayout';
 
 // Define the settings interface
@@ -16,6 +17,7 @@ export interface Settings {
     learnMode: boolean;
     phraseHighlighting: boolean;
     learnWordLayout: LearnWordLayout;
+    studyRegionOrder: StudyRegionOrder;
     shortcutEnabled: boolean;
     initialized: boolean;
     holdTimeTranslate: number;
@@ -64,6 +66,7 @@ const initialSettings: Settings = {
     learnMode: false,
     phraseHighlighting: false,
     learnWordLayout: DEFAULT_LEARN_WORD_LAYOUT,
+    studyRegionOrder: DEFAULT_STUDY_REGION_ORDER,
     shortcutEnabled: false,
     initialized: false,
     holdTimeTranslate: 1000, // Default to 1 second (1000ms)
@@ -151,6 +154,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({
                     learnMode: serverSettings.learn_mode ?? false,
                     phraseHighlighting: serverSettings.phrase_highlighting ?? false,
                     learnWordLayout: parseLearnWordLayout(serverSettings.learn_word_layout),
+                    studyRegionOrder: parseStudyRegionOrder(serverSettings.study_region_order),
                     shortcutEnabled: serverSettings.shortcut_enabled ?? false,
                     holdTimeTranslate: serverSettings.hold_time_translate,
                     holdTimeDismiss: serverSettings.hold_time_dismiss,
@@ -193,6 +197,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({
                 logic.setEnabled(serverSettings.enabled);
                 logic.setLearnMode(mappedSettings.learnMode ?? false);
                 logic.setPhraseHighlighting(mappedSettings.phraseHighlighting ?? false);
+                logic.imageState.setStudyRegionOrder(parseStudyRegionOrder(mappedSettings.studyRegionOrder));
                 logic.imageState.setLearnWordLayout(mappedSettings.learnWordLayout ?? DEFAULT_LEARN_WORD_LAYOUT);
                 logic.shortcutInputHandler.setShortcutEnabled(mappedSettings.shortcutEnabled ?? false);
                 logic.setHoldTimeTranslate(serverSettings.hold_time_translate);
@@ -244,6 +249,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({
                 learnMode: 'learn_mode',
                 phraseHighlighting: 'phrase_highlighting',
                 learnWordLayout: 'learn_word_layout',
+                studyRegionOrder: 'study_region_order',
                 shortcutEnabled: 'shortcut_enabled',
                 initialized: 'initialized',
                 holdTimeTranslate: 'hold_time_translate',
@@ -299,6 +305,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({
                     break;
                 case 'phraseHighlighting':
                     logic.setPhraseHighlighting(value);
+                    break;
+                case 'studyRegionOrder':
+                    logic.imageState.setStudyRegionOrder(parseStudyRegionOrder(value));
                     break;
                 case 'learnWordLayout':
                     logic.imageState.setLearnWordLayout(parseLearnWordLayout(value));

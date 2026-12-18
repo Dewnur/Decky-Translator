@@ -20,6 +20,7 @@ import showQrModal from "../showQrModal";
 import { useSettings } from "../SettingsContext";
 import { GameTranslatorLogic } from "../Translator";
 import { logger } from "../Logger";
+import { STUDY_REGION_ORDERS } from "../learn/studyRegionOrder";
 import { LEARN_WORD_LAYOUTS } from "../learn/wordLayout";
 
 const StatusDot: VFC<{ ok: boolean }> = ({ ok }) => (
@@ -174,6 +175,16 @@ export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStat
                                 onChange={value => updateSetting("phraseHighlighting", value, "Phrase Highlighting")}
                             />
                         </PanelSectionRow>
+                        {settings.learnMode && (
+                            <PanelSectionRow>
+                                <DropdownItem
+                                    label="Text block order"
+                                    rgOptions={[...STUDY_REGION_ORDERS]}
+                                    selectedOption={settings.studyRegionOrder}
+                                    onChange={(option) => updateSetting('studyRegionOrder', option.data, 'Text block order')}
+                                />
+                            </PanelSectionRow>
+                        )}
                         {settings.learnMode && (
                             <PanelSectionRow>
                                 <DropdownItem

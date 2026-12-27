@@ -117,8 +117,8 @@ export function DictionaryPage() {
         }
     }
 
-    function openEntryActions(event: Event) {
-        if (!selected || busy) return;
+    function openEntryActions(event: GamepadEvent) {
+        if (!selected || busy || event.detail.is_repeat) return;
         const entry = selected;
         const anchor = event.currentTarget ?? event.target ?? undefined;
         const menu = showContextMenu(
@@ -142,10 +142,6 @@ export function DictionaryPage() {
         );
     }
 
-    function openEntryActionsWithY(event: GamepadEvent) {
-        if (!event.detail.is_repeat) openEntryActions(event);
-    }
-
     return (
         <Focusable className="dlt-dictionary-page" flow-children="column">
             <style>{`
@@ -156,7 +152,7 @@ export function DictionaryPage() {
                 }
                 .dlt-dictionary-page h1, .dlt-dictionary-page h2, .dlt-dictionary-page h3,
                 .dlt-dictionary-page p { margin: 0; }
-                .dlt-dictionary-heading, .dlt-dictionary-toolbar, .dlt-dictionary-entry-heading {
+                .dlt-dictionary-heading, .dlt-dictionary-toolbar {
                     display: flex; align-items: center; gap: 12px;
                 }
                 .dlt-dictionary-toolbar > :first-child { flex: 1; }
@@ -172,10 +168,6 @@ export function DictionaryPage() {
                 .dlt-dictionary-detail small { color: #bec9da; }
                 .dlt-dictionary-detail mark { background: #ffd84d; color: #211900; border-radius: 3px; padding: 0 2px; }
                 .dlt-dictionary-detail article { border-top: 1px solid #485772; padding-top: 8px; white-space: pre-wrap; }
-                .dlt-dictionary-entry-heading { justify-content: space-between; }
-                .dlt-dictionary-entry-heading .dlt-dictionary-actions {
-                    flex: none; min-width: 40px; padding: 4px 10px; font-size: 20px;
-                }
             `}</style>
             <Focusable className="dlt-dictionary-heading" flow-children="row">
                 <DialogButton onClick={() => Navigation.NavigateBack()}>Back</DialogButton>
@@ -202,22 +194,14 @@ export function DictionaryPage() {
                                 {visible.map(entry => (
                                     <DialogButton key={entry.id} aria-pressed={selected.id === entry.id} disabled={busy}
                                         onClick={() => setSelectedId(entry.id)}
-                                        onOptionsButton={!busy && selected.id === entry.id ? openEntryActionsWithY : undefined}
+                                        onOptionsButton={!busy && selected.id === entry.id ? openEntryActions : undefined}
                                         onOptionsActionDescription={!busy && selected.id === entry.id ? "Word actions" : undefined}>
                                         {entry.source} <small> · {entry.target_language.toUpperCase()}</small>
                                     </DialogButton>
                                 ))}
                             </Focusable>
                             <Focusable className="dlt-dictionary-detail" flow-children="column" key={selected.id}>
-                                <Focusable className="dlt-dictionary-entry-heading" flow-children="row">
-                                    <h2>{selected.source}</h2>
-                                    <DialogButton className="dlt-dictionary-actions" disabled={busy}
-                                        aria-label="Word actions" aria-haspopup="menu" onClick={openEntryActions}
-                                        onOptionsButton={!busy ? openEntryActionsWithY : undefined}
-                                        onOptionsActionDescription={!busy ? "Word actions" : undefined}>
-                                        <span aria-hidden="true">⋯</span>
-                                    </DialogButton>
-                                </Focusable>
+                                <h2>{selected.source}</h2>
                                 {pronunciations.length > 0 && (
                                     <p aria-label="Pronunciation (IPA)">{pronunciations.join(" · ")}</p>
                                 )}

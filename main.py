@@ -93,6 +93,7 @@ import requests
 
 # Import provider system
 from providers import ProviderManager, TextRegion, NetworkError, ApiKeyError, RateLimitError
+from providers.open_dictionary import lookup_word
 from providers.phrase_analysis import PhraseAnalysis
 from providers.translation_cache import TranslationCache, PROVIDER_TIERS, normalize
 
@@ -2408,20 +2409,35 @@ class Plugin:
                     saved_at TEXT NOT NULL,
                     UNIQUE (entry_id, capture_id, quote)
                 );
+                CREATE TABLE IF NOT EXISTS dictionary_word_details (
+                    entry_id INTEGER PRIMARY KEY REFERENCES dictionary_entries(id) ON DELETE CASCADE,
+                    pronunciations TEXT,
+                    alternatives TEXT
+                );
             """)
             with db:
                 yield db
 
     async def save_dictionary_words(self, words, target_language, game, capture_id):
+        entries = []
+        lookups = {}
+        for word in words:
+            source = " ".join(word["source"].split())
+            translation = word["translation"].strip()
+            quote = word["quote"].strip()
+            if not source or not translation or not quote:
+                raise ValueError("A word, translation and example are required")
+            key = unicodedata.normalize("NFC", source).replace("’", "'").casefold()
+            entries.append((key, source, translation, quote))
+            if self._translation_provider != "ct2" and (lookup := word.get("lookup")):
+                lookups.setdefault(key, lookup)
+
+        details = dict(zip(lookups, await asyncio.gather(*(
+            lookup_word(word, target_language) for word in lookups.values()
+        ))))
         now = datetime.now(timezone.utc).isoformat()
         with self._dictionary_db() as db:
-            for word in words:
-                source = " ".join(word["source"].split())
-                translation = word["translation"].strip()
-                quote = word["quote"].strip()
-                if not source or not translation or not quote:
-                    raise ValueError("A word, translation and example are required")
-                key = unicodedata.normalize("NFC", source).replace("’", "'").casefold()
+            for key, source, translation, quote in entries:
                 db.execute("""
                     INSERT INTO dictionary_entries
                         (lookup_key, source, target_language, translation, created_at)
@@ -2434,14 +2450,31 @@ class Plugin:
                     WHERE lookup_key = ? AND target_language = ?
                     ON CONFLICT (entry_id, capture_id, quote) DO NOTHING
                 """, (capture_id, quote, game, now, key, target_language))
+                pronunciations, alternatives = details.get(key, ([], []))
+                if pronunciations or alternatives:
+                    db.execute("""
+                        INSERT INTO dictionary_word_details (entry_id, pronunciations, alternatives)
+                        SELECT id, ?, ? FROM dictionary_entries
+                        WHERE lookup_key = ? AND target_language = ?
+                        ON CONFLICT (entry_id) DO UPDATE SET
+                            pronunciations = COALESCE(excluded.pronunciations, dictionary_word_details.pronunciations),
+                            alternatives = COALESCE(excluded.alternatives, dictionary_word_details.alternatives)
+                    """, (json.dumps(pronunciations) if pronunciations else None,
+                          json.dumps(alternatives) if alternatives else None, key, target_language))
 
     async def get_dictionary(self):
         with self._dictionary_db() as db:
             entries = {
-                row["id"]: {**dict(row), "examples": []}
+                row["id"]: {
+                    **dict(row),
+                    "pronunciations": json.loads(row["pronunciations"] or "[]"),
+                    "alternatives": json.loads(row["alternatives"] or "[]"),
+                    "examples": [],
+                }
                 for row in db.execute("""
-                    SELECT id, source, target_language, translation, created_at
-                    FROM dictionary_entries ORDER BY created_at DESC, id DESC
+                    SELECT id, source, target_language, translation, created_at, pronunciations, alternatives
+                    FROM dictionary_entries LEFT JOIN dictionary_word_details ON entry_id = id
+                    ORDER BY created_at DESC, id DESC
                 """)
             }
             for row in db.execute("""

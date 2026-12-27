@@ -49,6 +49,14 @@ Phrase matching runs locally against the bundled English–Russian dictionary an
 independently of translation. A full dependency build uses spaCy without a statistical model.
 The small ZIP also works with the existing runtime through its built-in rule matcher.
 
+### My Dictionary
+
+Press **Y** in the study overlay to save the selected word or expression with its translation and
+the sentence where it appears. With a network translation provider, the plugin also looks up the word or
+expression in [Open Dictionary](https://opendictionary.dev/) and saves any available IPA and translations
+in the target language. Dictionary data comes from [Wiktionary](https://en.wiktionary.org/) under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
 ## Build and package
 
 Use Node 20 and pnpm 9. Run `pnpm install --frozen-lockfile`, `pnpm typecheck`, and `pnpm build`.

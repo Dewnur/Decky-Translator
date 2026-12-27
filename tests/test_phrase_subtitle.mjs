@@ -16,7 +16,7 @@ function compile(path, imports = {}) {
 
 const phraseSegments = compile("../src/phrases/phraseSegments.ts");
 const { findSubtitle } = await import(compile("../src/phrases/PhraseSubtitle.tsx", { "./phraseSegments": phraseSegments }));
-const { reflowStudyText, segmentText } = await import(compile("../src/learn/segmentText.ts", { "../phrases/phraseSegments": phraseSegments }));
+const { getStudyExample, reflowStudyText, segmentText } = await import(compile("../src/learn/segmentText.ts", { "../phrases/phraseSegments": phraseSegments }));
 const { placeStudyPanel, STUDY_PANEL_MARGIN } = await import(compile("../src/learn/studyPanelPlacement.ts"));
 
 const subtitle = {
@@ -71,6 +71,28 @@ test("reflows OCR line breaks for display while preserving paragraphs and phrase
     assert.equal(reflowStudyText("У каждого врага есть шкала.\n \nОна уменьшается\nпри парировании."),
         "У каждого врага есть шкала.\n\nОна уменьшается при парировании.");
     assert.equal(reflowStudyText("figure  this\nout"), "figure  this out");
+});
+
+test("saves the sentence at the selected occurrence of a word", () => {
+    const text = "👋 Watch the gate. The guard closed the gate before dawn. Then we left.";
+    const gates = segmentText(text, true).filter(part => part.text === "gate");
+    assert.equal(getStudyExample(text, gates[0]), "👋 Watch the gate.");
+    assert.equal(getStudyExample(text, gates[1]), "The guard closed the gate before dawn.");
+});
+
+test("keeps wrapped expressions and abbreviated titles in the example sentence", () => {
+    const text = "Wrong way! Dr. Smith told us to figure this\r\n out before morning. Be quick.";
+    const surface = "figure this\r\n out";
+    const start = text.indexOf(surface);
+    const phrases = [{ start, end: start + surface.length, surface, canonical: "figure out" }];
+    const selection = segmentText(text, true, phrases).find(part => part.phrase);
+    assert.equal(getStudyExample(text, selection), "Dr. Smith told us to figure this out before morning.");
+});
+
+test("keeps an unpunctuated example within its OCR paragraph", () => {
+    const text = "First quest\r\n\r\nFind the hidden\n artifact\n\nNext quest";
+    const selection = segmentText(text, true).find(part => part.text === "artifact");
+    assert.equal(getStudyExample(text, selection), "Find the hidden artifact");
 });
 
 test("places the study panel opposite side text with a gap", () => {

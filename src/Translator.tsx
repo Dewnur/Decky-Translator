@@ -404,7 +404,7 @@ export class GameTranslatorLogic {
                 this.imageState.showTranslatedImage(
                     result.base64,
                     textRegions.map(region => ({ ...region, translatedText: "" })),
-                    { targetLanguage },
+                    { targetLanguage, game: appName, captureId: result.path.split("/").pop() || result.path },
                 );
             } else if (textRegions.length > 0) {
                 const alreadyTranslated = textRegions.every(r => r.translatedText);

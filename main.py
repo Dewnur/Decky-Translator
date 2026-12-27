@@ -1,5 +1,8 @@
 # main.py
 import asyncio
+from contextlib import closing, contextmanager
+import sqlite3
+import unicodedata
 from asyncio.subprocess import PIPE
 import os
 import sys
@@ -7,7 +10,7 @@ import traceback
 import subprocess
 import signal
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import logging
 import re
@@ -2380,6 +2383,86 @@ class Plugin:
 
     async def get_enabled_state(self):
         return await self.get_setting("enabled", True)
+
+    @contextmanager
+    def _dictionary_db(self):
+        os.makedirs(settingsDir, exist_ok=True)
+        with closing(sqlite3.connect(os.path.join(settingsDir, "dictionary.db"))) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS dictionary_entries (
+                    id INTEGER PRIMARY KEY,
+                    lookup_key TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    target_language TEXT NOT NULL,
+                    translation TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE (lookup_key, target_language)
+                );
+                CREATE TABLE IF NOT EXISTS dictionary_examples (
+                    entry_id INTEGER NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
+                    capture_id TEXT NOT NULL,
+                    quote TEXT NOT NULL,
+                    game TEXT NOT NULL,
+                    saved_at TEXT NOT NULL,
+                    UNIQUE (entry_id, capture_id, quote)
+                );
+            """)
+            with db:
+                yield db
+
+    async def save_dictionary_words(self, words, target_language, game, capture_id):
+        now = datetime.now(timezone.utc).isoformat()
+        with self._dictionary_db() as db:
+            for word in words:
+                source = " ".join(word["source"].split())
+                translation = word["translation"].strip()
+                quote = word["quote"].strip()
+                if not source or not translation or not quote:
+                    raise ValueError("A word, translation and example are required")
+                key = unicodedata.normalize("NFC", source).replace("’", "'").casefold()
+                db.execute("""
+                    INSERT INTO dictionary_entries
+                        (lookup_key, source, target_language, translation, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT (lookup_key, target_language) DO NOTHING
+                """, (key, source, target_language, translation, now))
+                db.execute("""
+                    INSERT INTO dictionary_examples (entry_id, capture_id, quote, game, saved_at)
+                    SELECT id, ?, ?, ?, ? FROM dictionary_entries
+                    WHERE lookup_key = ? AND target_language = ?
+                    ON CONFLICT (entry_id, capture_id, quote) DO NOTHING
+                """, (capture_id, quote, game, now, key, target_language))
+
+    async def get_dictionary(self):
+        with self._dictionary_db() as db:
+            entries = {
+                row["id"]: {**dict(row), "examples": []}
+                for row in db.execute("""
+                    SELECT id, source, target_language, translation, created_at
+                    FROM dictionary_entries ORDER BY created_at DESC, id DESC
+                """)
+            }
+            for row in db.execute("""
+                SELECT entry_id, quote, game, saved_at FROM dictionary_examples
+                ORDER BY saved_at DESC, rowid DESC
+            """):
+                entries[row["entry_id"]]["examples"].append({
+                    "quote": row["quote"], "game": row["game"], "saved_at": row["saved_at"],
+                })
+            return list(entries.values())
+
+    async def update_dictionary_translation(self, entry_id, translation):
+        translation = translation.strip()
+        if not translation:
+            raise ValueError("Translation is required")
+        with self._dictionary_db() as db:
+            db.execute("UPDATE dictionary_entries SET translation = ? WHERE id = ?", (translation, entry_id))
+
+    async def delete_dictionary_entry(self, entry_id):
+        with self._dictionary_db() as db:
+            db.execute("DELETE FROM dictionary_entries WHERE id = ?", (entry_id,))
 
     async def get_input_language(self):
         return self._input_language

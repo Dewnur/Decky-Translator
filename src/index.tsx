@@ -30,6 +30,7 @@ import { ActivationIndicator } from "./ActivationIndicator";
 import { hasUICompositionHook } from "./uiComposition";
 import { SettingsProvider, useSettings } from "./SettingsContext";
 import { logger } from "./Logger";
+import { DictionaryPage, DICTIONARY_ROUTE } from "./dictionary/DictionaryPage";
 
 // Import tab components
 import { TabMain, TabTranslation, TabControls } from "./tabs";
@@ -338,6 +339,8 @@ export default definePlugin(() => {
         translateRegions: logic.translateLearnRegions,
     };
 
+    routerHook.addRoute(DICTIONARY_ROUTE, DictionaryPage);
+
     // Add image overlay as a global component
     routerHook.addGlobalComponent("DeckyLanguageTutor.ImageOverlay", () => (
         <ImageOverlay state={imageState} learnControls={learnControls}/>
@@ -355,6 +358,7 @@ export default definePlugin(() => {
         icon: <BsTranslate/>,
         onDismount() {
             // Clean up resources
+            routerHook.removeRoute(DICTIONARY_ROUTE);
             logic.cleanup();
             cleanupAllFontDOM();
             routerHook.removeGlobalComponent("DeckyLanguageTutor.ImageOverlay");

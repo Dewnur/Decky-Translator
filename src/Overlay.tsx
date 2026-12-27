@@ -47,6 +47,8 @@ const CompositionRequest: VFC<{ overlay: RefObject<HTMLDivElement> }> = ({ overl
 };
 
 interface LearnView {
+    game: string;
+    captureId: string;
     targetLanguage: string;
     wordLayout: LearnWordLayout;
     regionOrder: StudyRegionOrder;
@@ -204,7 +206,7 @@ export class ImageState {
         this.notifyListeners();
     }
 
-    showTranslatedImage(imageData: string, regions: TranslatedRegion[], learnView: Pick<LearnView, "targetLanguage"> | null = null): void {
+    showTranslatedImage(imageData: string, regions: TranslatedRegion[], learnView: Pick<LearnView, "targetLanguage" | "game" | "captureId"> | null = null): void {
         // Clear any pending timer
         if (this.loadingIndicatorTimer) {
             clearTimeout(this.loadingIndicatorTimer);
@@ -600,8 +602,8 @@ export const TranslatedTextOverlay: VFC<{
 
                     {visible && learnView && imageData === loadedImageData && regions.length > 0 && (() => {
                         const { widthFactor, heightFactor } = getScalingFactor();
-                        return <LearnOverlay key={learnView.regionOrder} {...learnControls} regions={regions}
-                            targetLanguage={learnView.targetLanguage}
+                        return <LearnOverlay key={learnView.captureId} {...learnControls} regions={regions}
+                            targetLanguage={learnView.targetLanguage} game={learnView.game} captureId={learnView.captureId}
                             wordLayout={learnView.wordLayout}
                             regionOrder={learnView.regionOrder}
                             phraseView={phraseView}

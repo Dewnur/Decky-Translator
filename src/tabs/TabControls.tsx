@@ -4,12 +4,15 @@ import {
     PanelSection,
     PanelSectionRow,
     DropdownItem,
+    ButtonItem,
+    Navigation,
     ToggleField,
     SliderField,
     Field
 } from "@decky/ui";
 
 import { VFC, useState } from "react";
+import { DICTIONARY_ROUTE } from "../dictionary/DictionaryPage";
 import { useSettings } from "../SettingsContext";
 import { InputMode } from "../Input";
 import { useFontOptions, isRemoteFont, loadRemoteFont } from "../fonts";
@@ -74,6 +77,14 @@ export const TabControls: VFC<TabControlsProps> = ({ inputDiagnostics }) => {
 
     return (
         <div>
+            <PanelSection title="Study">
+                <PanelSectionRow>
+                    <ButtonItem layout="below" onClick={() => {
+                        Navigation.CloseSideMenus();
+                        Navigation.Navigate(DICTIONARY_ROUTE);
+                    }}>My dictionary</ButtonItem>
+                </PanelSectionRow>
+            </PanelSection>
             <PanelSection title="Control">
                 <PanelSectionRow>
                     <ToggleField

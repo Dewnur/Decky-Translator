@@ -1,3 +1,4 @@
+import { call } from "@decky/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../Input";
 import type { Input } from "../Input";
@@ -23,6 +24,8 @@ export interface LearnControls {
 interface LearnOverlayProps extends LearnControls {
     regions: TextRegion[];
     targetLanguage: string;
+    game: string;
+    captureId: string;
     wordLayout: LearnWordLayout;
     regionOrder: StudyRegionOrder;
     captureHeight: number;
@@ -33,12 +36,21 @@ interface LearnOverlayProps extends LearnControls {
     captureWidth: number;
 }
 
+interface DictionarySelection {
+    source: string;
+    quote: string;
+}
+
+function dictionaryKey(source: string, quote: string): string {
+    return JSON.stringify([quote, source]);
+}
+
 function findSelectedPartIndex(parts: readonly StudySegment[], start: number): number {
     return Math.max(0, parts.findIndex(part => part.start <= start && start < part.start + part.text.length));
 }
 
 export function LearnOverlay({
-    regions: recognizedRegions, targetLanguage, wordLayout, regionOrder, phraseView, widthFactor, heightFactor, imageHeight, captureWidth, captureHeight,
+    regions: recognizedRegions, targetLanguage, game, captureId, wordLayout, regionOrder, phraseView, widthFactor, heightFactor, imageHeight, captureWidth, captureHeight,
     dismiss, subscribeToStudyButtons, translateRegions,
 }: LearnOverlayProps) {
     const regions = useMemo(() => regionOrder === "longest"
@@ -48,6 +60,12 @@ export function LearnOverlay({
         partStart: 0,
         words: true,
     }));
+    const [dictionarySelection, setDictionarySelection] = useState<Map<string, DictionarySelection>>(() => new Map());
+    const [saveFocused, setSaveFocused] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [saveMessage, setSaveMessage] = useState("");
+    const savePending = useRef(false);
+    const saveButton = useRef<HTMLButtonElement>(null);
     const requests = useRef(new Map<string, Promise<string>>());
     const studyText = useRef<HTMLDivElement>(null);
     const translationViewport = useRef<HTMLDivElement>(null);
@@ -106,11 +124,55 @@ export function LearnOverlay({
         : individualWordVisible && activeLayout !== "interlinear" && wordTranslation.value.status === "error"
             ? wordTranslation : null;
 
+    function toggleDictionaryWord(segment: StudySegment) {
+        setSaveFocused(false);
+        setSelection(previous => ({ ...previous, partStart: segment.start }));
+        if (!targetConfigured || savePending.current) return;
+
+        setSaveMessage("");
+        const key = dictionaryKey(segment.text, region.text);
+        setDictionarySelection(previous => {
+            const next = new Map(previous);
+            if (next.has(key)) next.delete(key);
+            else next.set(key, { source: segment.text, quote: region.text });
+            return next;
+        });
+    }
+
+    async function saveDictionarySelection() {
+        if (savePending.current || !dictionarySelection.size || !targetConfigured) return;
+        savePending.current = true;
+        setSaving(true);
+        setSaveMessage("");
+        try {
+            const words = [...dictionarySelection.values()];
+            const translations = await requestTexts(words.map(word => word.source));
+            const entries = words.map((word, index) => {
+                const translation = distinctTranslation(translations[index]?.trim(), word.source);
+                if (!translation) throw new Error(`No translation for “${word.source}”.`);
+                return { ...word, translation };
+            });
+            await call<[typeof entries, string, string, string], void>(
+                "save_dictionary_words", entries, targetLanguage, game, captureId,
+            );
+            setDictionarySelection(new Map());
+            setSaveFocused(false);
+            setSaveMessage("Saved to dictionary.");
+        } catch (error) {
+            setSaveMessage(error instanceof Error ? error.message : "Could not save to dictionary.");
+        } finally {
+            savePending.current = false;
+            setSaving(false);
+        }
+    }
+
     function selectRegion(index: number) {
+        setSaveFocused(false);
         setSelection(previous => ({ ...previous, region: index, partStart: 0 }));
     }
 
     function moveRegion(delta: number) {
+        setSaveFocused(false);
         if (regions.length < 2) return;
         setSelection(previous => ({
             ...previous,
@@ -120,10 +182,19 @@ export function LearnOverlay({
     }
 
     function movePart(delta: -1 | 1, vertical = false) {
+        if (saveFocused) {
+            if (vertical && delta < 0) setSaveFocused(false);
+            return;
+        }
         if (!parts.length) return;
         const positions = vertical
             ? Array.from(studyText.current?.querySelectorAll("button") ?? [], button => button.getBoundingClientRect())
             : [];
+        if (vertical && delta > 0 && dictionarySelection.size &&
+            findVerticalStudyPart(positions, selectedIndex, delta) === selectedIndex) {
+            setSaveFocused(true);
+            return;
+        }
         setSelection(previous => {
             if (previous.region !== selection.region || previous.words !== selection.words) return previous;
             const current = findSelectedPartIndex(parts, previous.partStart);
@@ -135,6 +206,7 @@ export function LearnOverlay({
     }
 
     function toggleWords() {
+        setSaveFocused(false);
         setSelection(previous => ({ ...previous, words: !previous.words, partStart: 0 }));
     }
 
@@ -176,7 +248,12 @@ export function LearnOverlay({
             case Button.DPAD_DOWN: movePart(1, true); break;
             case Button.DPAD_LEFT: movePart(-1); break;
             case Button.DPAD_RIGHT: movePart(1); break;
-            case Button.A: failedTranslation?.retry(); break;
+            case Button.A:
+                if (saveFocused) void saveDictionarySelection();
+                else if (failedTranslation) failedTranslation.retry();
+                else if (selectedSegment) toggleDictionaryWord(selectedSegment);
+                break;
+            case Button.Y: void saveDictionarySelection(); break;
             case Button.X: toggleWords(); break;
         }
     };
@@ -184,6 +261,10 @@ export function LearnOverlay({
     useEffect(() => subscribeToStudyButtons((button, pressed) => {
         if (pressed) handleButton.current(button);
     }), [subscribeToStudyButtons]);
+
+    useEffect(() => {
+        if (saveFocused) saveButton.current?.scrollIntoView?.({ block: "nearest" });
+    }, [saveFocused]);
 
     useEffect(() => {
         selectedPart.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -253,7 +334,7 @@ export function LearnOverlay({
                     vertical-align: top;
                 }
                 .dlt-study-text[data-layout] button { border-bottom-color: rgba(178, 209, 240, 0.30); }
-                .dlt-study-text button[aria-pressed="true"] {
+                .dlt-study-text button[data-current="true"] {
                     color: var(--dlt-selection); background: var(--dlt-selection-fill);
                     border-color: var(--dlt-selection);
                 }
@@ -263,9 +344,9 @@ export function LearnOverlay({
                     vertical-align: top; max-width: 100%; white-space: normal; padding: 2px 4px;
                     background: rgba(181, 209, 240, 0.13); margin-bottom: 2px;
                 }
-                .dlt-study-text[data-glosses="true"] button[aria-pressed="true"] { background: var(--dlt-selection-fill); }
+                .dlt-study-text[data-glosses="true"] button[data-current="true"] { background: var(--dlt-selection-fill); }
                 .dlt-study-gloss { color: #d7e5f4; font-size: 0.79em; line-height: 1.22; }
-                .dlt-study-text button[aria-pressed="true"] .dlt-study-gloss { color: var(--dlt-selection); }
+                .dlt-study-text button[data-current="true"] .dlt-study-gloss { color: var(--dlt-selection); }
                 .dlt-study-text[data-layout] button[data-phrase] {
                     color: #211900; background: #ffd84d; border-color: #ffd84d;
                 }
@@ -274,6 +355,20 @@ export function LearnOverlay({
                 .dlt-study-text[data-layout] button[data-phrase][aria-pressed="true"] {
                     box-shadow: inset 0 0 0 2px #5b4100;
                 }
+                .dlt-study-text[data-layout] button[data-marked="true"],
+                .dlt-study-text button[data-marked="true"] {
+                    color: #211900; background: #ffd84d; border-color: #ffd84d;
+                }
+                .dlt-study-text button[data-marked="true"] .dlt-study-gloss { color: #493805; }
+                .dlt-study-text button[data-current="true"][data-marked="true"] { outline: 2px solid #b4ddff; outline-offset: -2px; }
+                .dlt-dictionary-actions {
+                    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+                    gap: 5px; margin-top: 5px; flex: none; font-size: 0.85em;
+                }
+                .dlt-dictionary-actions button {
+                    background: #1762b8; border: 2px solid transparent; border-radius: 6px; padding: 3px 7px;
+                }
+                .dlt-dictionary-actions button[data-current="true"] { border-color: #b4ddff; }
                 .dlt-study-original { position: relative; display: flex; flex-direction: column; min-height: 0; }
                 .dlt-study-original[data-popover="true"] { padding-top: 3.1em; }
                 .dlt-study-popover {
@@ -354,12 +449,15 @@ export function LearnOverlay({
                                 if (!segment.selectable) return <span key={segment.start}>{reflowStudyText(segment.text)}</span>;
                                 const index = partIndex++;
                                 const selected = index === selectedIndex;
+                                const marked = dictionarySelection.has(dictionaryKey(segment.text, region.text));
                                 return (
-                                    <button key={segment.start} type="button" aria-pressed={selected}
+                                    <button key={segment.start} type="button" aria-pressed={marked}
+                                        data-current={selected && !saveFocused}
+                                        data-marked={marked}
                                         data-phrase={segment.phrase?.canonical}
                                         ref={selected ? selectedPart : undefined}
-                                        onClick={() => setSelection(previous => ({ ...previous, partStart: segment.start }))}>
-                                        <span className="dlt-study-source">{reflowStudyText(segment.text)}</span>
+                                        onClick={() => toggleDictionaryWord(segment)}>
+                                        <span className="dlt-study-source">{marked && <span aria-hidden="true">✓ </span>}{reflowStudyText(segment.text)}</span>
                                         {showGlosses && (
                                             <span className="dlt-study-gloss" lang={targetLanguage} dir="auto">{glossFor(segment.text)}</span>
                                         )}
@@ -389,6 +487,20 @@ export function LearnOverlay({
                         </div>
                     </div>
                 </div>
+                {(dictionarySelection.size > 0 || saveMessage) && (
+                    <div className="dlt-dictionary-actions">
+                        {dictionarySelection.size > 0 && (
+                            <>
+                                <span>Selected: {dictionarySelection.size}</span>
+                                <button ref={saveButton} type="button" disabled={saving}
+                                    data-current={saveFocused} onClick={() => void saveDictionarySelection()}>
+                                    {saving ? "Saving…" : "Save to dictionary (Y)"}
+                                </button>
+                            </>
+                        )}
+                        {saveMessage && <span role="status">{saveMessage}</span>}
+                    </div>
+                )}
             </section>
         </>
     );
